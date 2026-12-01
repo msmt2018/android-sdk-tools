@@ -214,6 +214,8 @@ jobs:
     concurrency:
       group: sdk-release-${{ needs.prepare.outputs.version }}
       cancel-in-progress: false
+    env:
+      BUILD_TOOLS_VERSION: 31.0.0
     steps:
       - uses: actions/checkout@v4
 
@@ -235,13 +237,14 @@ jobs:
           set -euo pipefail
           python3 scripts/package_sdk.py \
             --version "${{ needs.prepare.outputs.version }}" \
+            --build-tools-version "$BUILD_TOOLS_VERSION" \
             --artifacts artifacts \
             --output dist
           ls -lh dist
           test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 10
           (cd dist && sha256sum -c SHA256SUMS)
 
-      - name: Publish complete SDK packages as a draft release
+      - name: Update or create SDK release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -249,11 +252,11 @@ jobs:
           set -euo pipefail
           TAG="platform-tools-$VERSION"
           git push --force origin "$GITHUB_SHA:refs/tags/$TAG"
-          NOTES="Release packages for Android Platform Tools $VERSION and Build Tools $VERSION."
+          NOTES="Release packages for Android Platform Tools $VERSION and Build Tools $BUILD_TOOLS_VERSION."
           printf '%s\n\nCommit: %s\n' "$NOTES" "$GITHUB_SHA" > notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "$VERSION" --notes-file notes.md --draft
+            gh release edit "$TAG" --title "$VERSION" --notes-file notes.md
             gh release upload "$TAG" dist/* --clobber
           else
             gh release create "$TAG" dist/* \
